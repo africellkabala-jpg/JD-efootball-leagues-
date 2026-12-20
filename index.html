@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sajor John eFootball Website</title>
+<style>
+body{font-family:Arial,sans-serif;background:#;color:#fff;margin:0;padding:15px}
+h1{text-align:center;color:#}
+.card{background:#;padding:15px;border-radius:12px;margin:15px 0}
+input,select,button{width:100%;padding:12px;margin:6px 0;border-radius:8px;border:none;box-sizing:border-box;font-size:16px}
+button{background:#;color:#fff;font-weight:bold;cursor:pointer}
+button.blue{background:#} button.red{background:#}
+table{width:100%;border-collapse:collapse;background:#fff;color:#000}
+th,td{padding:8px;border:1px solid #ccc;text-align:center;font-size:14px}
+.match{background:#fff;color:#000;padding:10px;border-radius:8px;margin:8px 0}
+.score{width:60px;display:inline-block;text-align:center}
+small{color:#}
+</style>
+</head>
+<body>
+<h1>🏆 Sajor John eFootball Website</h1>
+<p style="text-align:center">Welcome to Sajor John eFootball Website</p>
+
+<div class="card">
+<h2>1. Admin: Create Tournament</h2>
+<select id="tType">
+<option>Champions League</option><option>Premier League</option>
+<option>LaLiga</option><option>Serie A</option>
+<option>Bundesliga</option><option>Knockout Cup</option>
+</select>
+<input id="tName" placeholder="Tournament name e.g. Season 1">
+<button onclick="createTournament()">Create Tournament</button>
+<select id="tSelect" onchange="render()"></select>
+</div>
+
+<div class="card">
+<h2>2. Player Sign In / Register</h2>
+<input id="pName" placeholder="Your full name">
+<input id="pTeam" placeholder="eFootball team name">
+<input id="pUser" placeholder="eFootball username / ID">
+<input id="pPhone" placeholder="WhatsApp number">
+<button onclick="registerPlayer()">Join This Tournament</button>
+<div id="players"></div>
+</div>
+
+<div class="card">
+<h2>3. Fixtures & Results</h2>
+<button class="blue" onclick="makeFixtures()">Generate Automatic Fixtures</button>
+<button class="blue" onclick="makeKnockout()">Champions League: Make Knockout From Groups</button>
+<div id="fixtures"></div>
+</div>
+
+<div class="card">
+<h2>4. Table</h2>
+<div id="table"></div>
+<button class="red" onclick="if(confirm('Delete all data?')){localStorage.removeItem('sajorjohn');location.reload()}">Delete All Data</button>
+<small>Sajor John eFootball Website - This version saves on this phone/browser. Next step is Firebase so all players share same data.</small>
+</div>
+
+<script>
+let db=JSON.parse(localStorage.getItem('sajorjohn')||'{"tournaments":[]}');
+function save(){localStorage.setItem('sajorjohn',JSON.stringify(db))}
+function cur(){return db.tournaments[document.getElementById('tSelect').selectedIndex]}
+function createTournament(){
+ let type=tType.value,name=tName.value||type;
+ let format=type=='Champions League'?'groups':type=='Knockout Cup'?'knockout':'league';
+ db.tournaments.push({type,name,format,players:[],matches:[]});save();render();
+ alert(name+' created on Sajor John eFootball Website!');
+}
+function registerPlayer(){
+ let t=cur(); if(!t)return alert('Create tournament first');
+ if(!pName.value||!pTeam.value)return alert('Enter name and team name');
+ t.players.push({name:pName.value,team:pTeam.value,user:pUser.value,phone:pPhone.value});
+ save();render();alert('Welcome to Sajor John eFootball Website, '+pName.value+'!');
+}
+function shuffle(a){return a.sort(()=>Math.random()-.5)}
+function roundRobin(players,group=''){
+ let m=[];
+ for(let i=0;i<players.length;i++)for(let j=i+1;j<players.length;j++)
+ m.push({home:players[i].team,away:players[j].team,homeName:players[i].name,awayName:players[j].name,group,hs:'',as:'',done:false});
+ return m;
+}
+function makeFixtures(){
+ let t=cur(); if(!t||t.players.length<2)return alert('Need at least 2 players');
+ let p=shuffle([...t.players]); t.matches=[];
+ if(t.format=='league') t.matches=roundRobin(p);
+ if(t.format=='knockout'){
+ for(let i=0;i<p.length;i+=2) if(p[i+1]) t.matches.push({home:p[i].team,away:p[i+1].team,homeName:p[i].name,awayName:p[i+1].name,group:'Knockout',hs:'',as:'',done:false});
+ }
+ if(t.format=='groups'){
+ for(let g=0;g<p.length;g+=4){
+ let grp=p.slice(g,g+4), letter='Group '+String.fromCharCode(65+g/4);
+ t.matches.push(...roundRobin(grp,letter));
+ }
+ }
+ save();render();alert('Fixtures ready!');
+}
+function standings(t,group=null){
+ let s={};
+ t.players.forEach(p=>s[p.team]={team:p.team,name:p.name,P:0,W:0,D:0,L:0,GF:0,GA:0,Pts:0});
+ t.matches.filter(m=>m.done&&(!group||m.group==group)).forEach(m=>{
+ if(!s[m.home]||!s[m.away])return;
+ let h=s[m.home],a=s[m.away];h.P++;a.P++;h.GF+=+m.hs;h.GA+=+m.as;a.GF+=+m.as;a.GA+=+m.hs;
+ if(+m.hs>+m.as){h.W++;a.L++;h.Pts+=3}else if(+m.hs<+m.as){a.W++;h.L++;a.Pts+=3}else{h.D++;a.D++;h.Pts++;a.Pts++}
+ });
+ return Object.values(s).sort((x,y)=>y.Pts-x.Pts||(y.GF-y.GA)-(x.GF-x.GA)||y.GF-x.GF);
+}
+function makeKnockout(){
+ let t=cur(); if(!t||t.format!='groups')return alert('Only for Champions League');
+ let groups=[...new Set(t.matches.map(m=>m.group).filter(g=>g.startsWith('Group')))];
+ let qualified=[];
+ groups.forEach(g=>{
+ let teamsInGroup=[...new Set(t.matches.filter(m=>m.group==g).flatMap(m=>[m.home,m.away]))];
+ let table=standings(t,g).filter(x=>teamsInGroup.includes(x.team));
+ qualified.push(...table.slice(0,2));
+ });
+ for(let i=0;i<qualified.length;i+=2) if(qualified[i+1])
+ t.matches.push({home:qualified[i].team,away:qualified[i+1].team,homeName:qualified[i].name,awayName:qualified[i+1].name,group:'Knockout',hs:'',as:'',done:false});
+ save();render();alert('Knockout fixtures ready!');
+}
+function saveResult(i){
+ let t=cur(),m=t.matches[i];
+ m.hs=document.getElementById('hs'+i).value; m.as=document.getElementById('as'+i).value;
+ if(m.hs===''||m.as==='')return alert('Enter score');
+ m.done=true;save();render();alert('Result saved!');
+}
+function render(){
+ tSelect.innerHTML=db.tournaments.map(t=>`<option>${t.type} - ${t.name}</option>`).join('');
+ let t=cur(); if(!t){players.innerHTML='No tournament yet';return}
+ players.innerHTML='<h3>Players ('+t.players.length+')</h3>'+t.players.map((p,i)=>`${i+1}. <b>${p.team}</b> - ${p.name} (${p.user})`).join('<br>');
+ fixtures.innerHTML=t.matches.map((m,i)=>`
+ <div class="match"><b>${m.group}</b><br>${m.home} (${m.homeName}) vs ${m.away} (${m.awayName})<br>
+ <input class="score" id="hs${i}" type="number" value="${m.hs}" placeholder="0"> -
+ <input class="score" id="as${i}" type="number" value="${m.as}" placeholder="0">
+ <button onclick="saveResult(${i})">Send Result</button>
+ ${m.done?'✅ Played':''}</div>`).join('')||'No fixtures yet';
+ let rows=standings(t).map((s,i)=>`<tr><td>${i+1}</td><td>${s.team}</td><td>${s.P}</td><td>${s.W}</td><td>${s.D}</td><td>${s.L}</td><td>${s.GF-s.GA}</td><td><b>${s.Pts}</b></td></tr>`).join('');
+ table.innerHTML=`<table><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr>${rows}</table>`;
+}
+render();
+</script>
+</body>
+</html>
